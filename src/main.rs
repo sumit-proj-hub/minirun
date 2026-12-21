@@ -1,8 +1,11 @@
+use anyhow::Context;
 use clap::{Parser, Subcommand};
-use std::path::PathBuf;
+use std::{path::PathBuf, process::ExitCode};
 
 mod child;
+mod config;
 mod container;
+mod rootfs;
 
 #[derive(Parser, Debug)]
 #[command(name = "minirun", version, about = "A mini container runtime")]
@@ -21,9 +24,18 @@ enum Commands {
     },
 }
 
-fn main() {
+fn main() -> ExitCode {
     let cli = Cli::parse();
+    match real_main(cli) {
+        Ok(code) => ExitCode::from(code as u8),
+        Err(e) => {
+            eprintln!("minirun: {e:?}");
+            ExitCode::from(125)
+        }
+    }
+}
 
+fn real_main(cli: Cli) -> anyhow::Result<i32> {
     match cli.command {
         Commands::Run { rootfs, cmd } => {
             let mut cmd_iter = cmd.into_iter();
@@ -34,14 +46,12 @@ fn main() {
             println!("Program: {}", program);
             println!("Args   : {:?}", args);
 
-            if let Err(error) = container::run(container::Config {
-                rootfs: rootfs,
-                program: program,
-                args: args,
+            container::run(config::Config {
+                rootfs: std::fs::canonicalize(rootfs).context("rootfs path not found")?,
+                program,
+                args,
                 hostname: "minirun".to_string(),
-            }) {
-                println!("Failed to run container: {}", error);
-            }
+            })
         }
     }
 }
