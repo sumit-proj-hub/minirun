@@ -6,6 +6,7 @@ mod child;
 mod config;
 mod container;
 mod rootfs;
+mod constants;
 
 #[derive(Parser, Debug)]
 #[command(name = "minirun", version, about = "A mini container runtime")]
@@ -41,10 +42,6 @@ fn real_main(cli: Cli) -> anyhow::Result<i32> {
             let mut cmd_iter = cmd.into_iter();
             let program = cmd_iter.next().expect("cmd is required");
             let args: Vec<String> = cmd_iter.collect();
-
-            println!("Rootfs : {}", rootfs.display());
-            println!("Program: {}", program);
-            println!("Args   : {:?}", args);
 
             container::run(config::Config {
                 rootfs: std::fs::canonicalize(rootfs).context("rootfs path not found")?,
