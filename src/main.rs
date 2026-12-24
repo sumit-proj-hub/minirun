@@ -4,9 +4,10 @@ use std::{path::PathBuf, process::ExitCode};
 
 mod child;
 mod config;
-mod container;
-mod rootfs;
 mod constants;
+mod container;
+mod map_id;
+mod rootfs;
 
 #[derive(Parser, Debug)]
 #[command(name = "minirun", version, about = "A mini container runtime")]
