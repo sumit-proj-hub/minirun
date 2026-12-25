@@ -91,6 +91,16 @@ pub fn setup_container_fs(host_resolv: &[u8]) -> anyhow::Result<()> {
     )
     .context("mount proc")?;
 
+    std::fs::create_dir_all("/sys/fs/cgroup").context("create /sys/fs/cgroup")?;
+    mount(
+        Some("cgroup2"),
+        "/sys/fs/cgroup",
+        Some("cgroup2"),
+        MsFlags::MS_RDONLY | MsFlags::MS_NOSUID | MsFlags::MS_NODEV | MsFlags::MS_NOEXEC,
+        None::<&str>,
+    )
+    .context("mount cgroup2")?;
+
     std::fs::create_dir_all("/dev").context("create /dev")?;
     mount(
         Some("tmpfs"),

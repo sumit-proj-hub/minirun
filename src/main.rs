@@ -2,6 +2,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
 
+mod cgroup;
 mod child;
 mod config;
 mod constants;

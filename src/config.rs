@@ -6,3 +6,10 @@ pub struct Config {
     pub args: Vec<String>,
     pub hostname: String,
 }
+
+#[derive(Debug, Clone, Default)]
+pub struct CgroupConfig {
+    pub pids_max: Option<u64>,
+    pub memory_max: Option<u64>,
+    pub cpu_max: Option<(u64, u64)>,
+}

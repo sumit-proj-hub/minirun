@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 
 use anyhow::Context;
 use nix::{
-    sched::{CloneFlags, clone},
+    sched::{CloneFlags, clone, unshare},
     sys::{
         signal::Signal,
         wait::{WaitStatus, waitpid},
@@ -10,7 +10,7 @@ use nix::{
     unistd::{getgid, getuid},
 };
 
-use crate::{child, map_id::IdMap};
+use crate::{cgroup::Cgroup, child, config::CgroupConfig, map_id::IdMap};
 use crate::{
     config::Config,
     map_id::{write_gid_map, write_uid_map},
@@ -28,10 +28,27 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
     let (mut reader, writer) = std::io::pipe().context("create sync pipe")?;
     let mut writer = Some(writer);
 
+    let cgroup = Cgroup::create(&CgroupConfig {
+        pids_max: Some(64),
+        memory_max: Some(256 * 1024 * 1024),
+        cpu_max: Some((50_000, 100_000)), // half a CPU
+    })
+    .context("create cgroup")?;
+
     let clone_clb = Box::new(|| {
         drop(writer.take());
         if let Err(e) = reader.read_exact(&mut [0u8; 1]) {
             eprintln!("error waiting for parent: {e}");
+            return 125;
+        }
+
+        if let Err(e) = cgroup.join() {
+            eprint!("failed child cgroup.join(): {e}");
+            return 125;
+        }
+
+        if let Err(e) = unshare(CloneFlags::CLONE_NEWCGROUP) {
+            eprintln!("minirun: unshare cgroup namespace: {e}");
             return 125;
         }
 
