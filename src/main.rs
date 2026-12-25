@@ -2,6 +2,8 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
 
+use crate::config::CgroupConfig;
+
 mod cgroup;
 mod child;
 mod config;
@@ -50,6 +52,11 @@ fn real_main(cli: Cli) -> anyhow::Result<i32> {
                 program,
                 args,
                 hostname: "minirun".to_string(),
+                cgroup: CgroupConfig {
+                    pids_max: Some(64),
+                    memory_max: Some(256 * 1024 * 1024),
+                    cpu_max: Some((50_000, 100_000)),
+                },
             })
         }
     }

@@ -64,7 +64,7 @@ fn setup_dev_extras() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn write_resolv_conf(contents: &[u8]) -> anyhow::Result<()> {
+pub fn write_resolv_conf(contents: &[u8]) -> anyhow::Result<()> {
     std::fs::create_dir_all("/etc")?;
     match std::fs::remove_file("/etc/resolv.conf") {
         Ok(()) => {}
@@ -76,11 +76,17 @@ fn write_resolv_conf(contents: &[u8]) -> anyhow::Result<()> {
 }
 
 pub fn bind_onto_itself(dir: &Path) -> anyhow::Result<()> {
-    mount(Some(dir), dir, None::<&str>, MsFlags::MS_BIND, None::<&str>)?;
+    mount(
+        Some(dir),
+        dir,
+        None::<&str>,
+        MsFlags::MS_BIND | MsFlags::MS_REC,
+        None::<&str>,
+    )?;
     Ok(())
 }
 
-pub fn setup_container_fs(host_resolv: &[u8]) -> anyhow::Result<()> {
+pub fn setup_container_fs() -> anyhow::Result<()> {
     std::fs::create_dir_all("/proc").context("create /proc")?;
     mount(
         Some("proc"),
@@ -116,7 +122,6 @@ pub fn setup_container_fs(host_resolv: &[u8]) -> anyhow::Result<()> {
         .try_for_each(|s| bind_device(s).with_context(|| format!("binding /dev/{s}")))?;
 
     setup_dev_extras().context("setting up /dev extras")?;
-    write_resolv_conf(host_resolv).context("writing /etc/resolv.conf")?;
 
     Ok(())
 }

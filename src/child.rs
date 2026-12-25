@@ -6,9 +6,9 @@ use nix::{
     unistd::{chdir, execve, pivot_root, sethostname},
 };
 
-use crate::constants::OLD_ROOT;
 use crate::rootfs::setup_container_fs;
 use crate::{config::Config, rootfs::bind_onto_itself};
+use crate::{constants::OLD_ROOT, rootfs::write_resolv_conf};
 
 pub fn entry_point(config: &Config) -> anyhow::Result<()> {
     sethostname(&config.hostname).context("sethostname")?;
@@ -31,9 +31,10 @@ pub fn entry_point(config: &Config) -> anyhow::Result<()> {
     pivot_root(".", OLD_ROOT).context("pivot_root")?;
     chdir("/").context("chdir /")?;
 
-    setup_container_fs(&resolv).context("setting up container fs")?;
+    setup_container_fs().context("setting up container fs")?;
     umount2(OLD_ROOT, MntFlags::MNT_DETACH).context("detaching old_root")?;
     std::fs::remove_dir(OLD_ROOT).context("removing old_root")?;
+    write_resolv_conf(&resolv).context("writing /etc/resolv.conf")?;
 
     let to_cstring = |s: &str| CString::new(s).unwrap();
     let program = to_cstring(&config.program);

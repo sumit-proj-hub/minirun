@@ -5,6 +5,7 @@ pub struct Config {
     pub program: String,
     pub args: Vec<String>,
     pub hostname: String,
+    pub cgroup: CgroupConfig,
 }
 
 #[derive(Debug, Clone, Default)]

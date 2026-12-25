@@ -10,7 +10,7 @@ use nix::{
     unistd::{getgid, getuid},
 };
 
-use crate::{cgroup::Cgroup, child, config::CgroupConfig, map_id::IdMap};
+use crate::{cgroup::Cgroup, child, map_id::IdMap};
 use crate::{
     config::Config,
     map_id::{write_gid_map, write_uid_map},
@@ -28,22 +28,22 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
     let (mut reader, writer) = std::io::pipe().context("create sync pipe")?;
     let mut writer = Some(writer);
 
-    let cgroup = Cgroup::create(&CgroupConfig {
-        pids_max: Some(64),
-        memory_max: Some(256 * 1024 * 1024),
-        cpu_max: Some((50_000, 100_000)), // half a CPU
-    })
-    .context("create cgroup")?;
+    let cgroup = Cgroup::create(&config.cgroup).context("create cgroup")?;
 
     let clone_clb = Box::new(|| {
         drop(writer.take());
+        if let Err(e) = nix::sys::prctl::set_pdeathsig(Signal::SIGKILL) {
+            eprintln!("minirun: set pdeathsig: {e}");
+            return 125;
+        }
+
         if let Err(e) = reader.read_exact(&mut [0u8; 1]) {
             eprintln!("error waiting for parent: {e}");
             return 125;
         }
 
         if let Err(e) = cgroup.join() {
-            eprint!("failed child cgroup.join(): {e}");
+            eprintln!("failed child cgroup.join(): {e}");
             return 125;
         }
 
@@ -75,8 +75,14 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
         outside: getgid().as_raw(),
         count: 1,
     }];
-    write_uid_map(child_pid, &uid_maps).context("mapping UIDs")?;
-    write_gid_map(child_pid, &gid_maps).context("mapping GIDs")?;
+
+    if let Err(e) =
+        write_uid_map(child_pid, &uid_maps).and_then(|()| write_gid_map(child_pid, &gid_maps))
+    {
+        drop(writer);
+        let _ = waitpid(child_pid, None);
+        return Err(e.context("mapping IDs"));
+    }
 
     if let Some(mut w) = writer {
         w.write_all(&[1]).context("signal child")?;
