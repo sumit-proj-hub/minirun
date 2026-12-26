@@ -4,6 +4,7 @@ use std::{path::PathBuf, process::ExitCode};
 
 use crate::config::CgroupConfig;
 
+mod caps;
 mod cgroup;
 mod child;
 mod config;
@@ -11,6 +12,7 @@ mod constants;
 mod container;
 mod map_id;
 mod rootfs;
+mod security;
 
 #[derive(Parser, Debug)]
 #[command(name = "minirun", version, about = "A mini container runtime")]
@@ -57,6 +59,7 @@ fn real_main(cli: Cli) -> anyhow::Result<i32> {
                     memory_max: Some(256 * 1024 * 1024),
                     cpu_max: Some((50_000, 100_000)),
                 },
+                keep_caps: caps::DEFAULT_CAPS,
             })
         }
     }

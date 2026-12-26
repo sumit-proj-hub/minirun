@@ -6,6 +6,7 @@ pub struct Config {
     pub args: Vec<String>,
     pub hostname: String,
     pub cgroup: CgroupConfig,
+    pub keep_caps: u64,
 }
 
 #[derive(Debug, Clone, Default)]
