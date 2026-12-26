@@ -46,7 +46,7 @@ pub fn drop_privileges(keep_caps: u64) -> anyhow::Result<()> {
     };
     Errno::result(ret).context("clear ambient set")?;
 
-    let header = CapHeader {
+    let mut header = CapHeader {
         version: VERSION_3,
         pid: 0,
     };
@@ -56,7 +56,7 @@ pub fn drop_privileges(keep_caps: u64) -> anyhow::Result<()> {
         inheritable: 0,
     };
     let data = [half(keep_caps as u32), half((keep_caps >> 32) as u32)];
-    let ret = unsafe { libc::syscall(libc::SYS_capset, &header, data.as_ptr()) };
+    let ret = unsafe { libc::syscall(libc::SYS_capset, &mut header, data.as_ptr()) };
     Errno::result(ret).context("capset")?;
 
     set_no_new_privs().context("set_no_new_privs")
