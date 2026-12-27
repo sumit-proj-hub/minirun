@@ -12,9 +12,9 @@ impl Cgroup {
     pub fn create(cfg: &CgroupConfig) -> anyhow::Result<Self> {
         let own = fs::read_to_string("/proc/self/cgroup").context("read /proc/self/cgroup")?;
         let rel = own
-            .trim()
-            .strip_prefix("0::/")
-            .context("expected cgroup v2")?;
+            .lines()
+            .find_map(|line| line.strip_prefix("0::/"))
+            .context("no cgroup v2 entry in /proc/self/cgroup")?;
         let base = PathBuf::from("/sys/fs/cgroup").join(rel);
 
         let supervisor = base.join("supervisor");

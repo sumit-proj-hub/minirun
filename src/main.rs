@@ -1,9 +1,3 @@
-use anyhow::Context;
-use clap::{Parser, Subcommand};
-use std::{path::PathBuf, process::ExitCode};
-
-use crate::config::CgroupConfig;
-
 mod caps;
 mod cgroup;
 mod child;
@@ -13,6 +7,12 @@ mod container;
 mod map_id;
 mod rootfs;
 mod security;
+
+use anyhow::Context;
+use clap::{Parser, Subcommand};
+use std::{path::PathBuf, process::ExitCode};
+
+use crate::config::CgroupConfig;
 
 #[derive(Parser, Debug)]
 #[command(name = "minirun", version, about = "A mini container runtime")]

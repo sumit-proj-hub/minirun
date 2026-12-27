@@ -8,7 +8,7 @@ use nix::{
 
 use crate::{config::Config, rootfs::bind_onto_itself};
 use crate::{constants::OLD_ROOT, rootfs::write_resolv_conf};
-use crate::{rootfs::setup_container_fs, security::drop_privileges};
+use crate::{rootfs::setup_container_fs, security::restrict};
 
 pub fn entry_point(config: &Config) -> anyhow::Result<()> {
     sethostname(&config.hostname).context("sethostname")?;
@@ -37,7 +37,7 @@ pub fn entry_point(config: &Config) -> anyhow::Result<()> {
 
     write_resolv_conf(&resolv).context("writing /etc/resolv.conf")?;
 
-    drop_privileges(config.keep_caps).context("drop privileges")?;
+    restrict(config.keep_caps).context("apply security restrictions")?;
 
     let to_cstring = |s: &str| CString::new(s).unwrap();
     let program = to_cstring(&config.program);

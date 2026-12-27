@@ -1,3 +1,5 @@
+mod seccomp;
+
 use anyhow::Context;
 use nix::{errno::Errno, libc, sys::prctl::set_no_new_privs};
 
@@ -17,7 +19,7 @@ struct CapData {
 const VERSION_3: u32 = 0x2008_0522;
 const ZERO: libc::c_ulong = 0;
 
-pub fn drop_privileges(keep_caps: u64) -> anyhow::Result<()> {
+fn drop_privileges(keep_caps: u64) -> anyhow::Result<()> {
     for cap in (0..64u32).filter(|&c| keep_caps & (1u64 << c) == 0) {
         let ret = unsafe {
             libc::prctl(
@@ -60,4 +62,9 @@ pub fn drop_privileges(keep_caps: u64) -> anyhow::Result<()> {
     Errno::result(ret).context("capset")?;
 
     set_no_new_privs().context("set_no_new_privs")
+}
+
+pub fn restrict(keep_caps: u64) -> anyhow::Result<()> {
+    drop_privileges(keep_caps).context("drop privileges")?;
+    seccomp::install().context("install seccomp")
 }
