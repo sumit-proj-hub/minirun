@@ -1,4 +1,7 @@
-use std::{os::unix::fs::symlink, path::Path};
+use std::{
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+};
 
 use crate::constants::OLD_ROOT_DEV;
 use anyhow::Context;
@@ -60,7 +63,19 @@ fn mask_path(path: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn set_readonly(path: &str) -> anyhow::Result<()> {
+fn readonly_path(path: &str) -> anyhow::Result<()> {
+    if !Path::new(path).exists() {
+        return Ok(());
+    }
+
+    mount(
+        Some(path),
+        path,
+        None::<&str>,
+        MsFlags::MS_BIND | MsFlags::MS_REC,
+        None::<&str>,
+    )?;
+
     let attr = libc::mount_attr {
         attr_set: libc::MOUNT_ATTR_RDONLY,
         attr_clr: 0,
@@ -77,23 +92,8 @@ fn set_readonly(path: &str) -> anyhow::Result<()> {
             size_of::<libc::mount_attr>(),
         )
     })?;
-    Errno::result(ret).context("mount_attr")?;
+    Errno::result(ret).context("mount_setattr")?;
     Ok(())
-}
-
-fn readonly_path(path: &str) -> anyhow::Result<()> {
-    if !Path::new(path).exists() {
-        return Ok(());
-    }
-
-    mount(
-        Some(path),
-        path,
-        None::<&str>,
-        MsFlags::MS_BIND | MsFlags::MS_REC,
-        None::<&str>,
-    )?;
-    set_readonly(path)
 }
 
 fn bind_device(name: &str) -> anyhow::Result<()> {
@@ -219,4 +219,40 @@ pub fn setup_container_fs() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+// IMPORTANT missing edge case: mount fails if lower is under /tmp before call
+pub fn mount_overlay(lower: &Path, size: u64) -> anyhow::Result<PathBuf> {
+    let base = Path::new("/tmp");
+    let tmpfs_options = format!("size={size}");
+    mount(
+        Some("tmpfs"),
+        base,
+        Some("tmpfs"),
+        MsFlags::MS_NOSUID | MsFlags::MS_NODEV,
+        Some(tmpfs_options.as_str()),
+    )
+    .context("mount overlay tmpfs")?;
+
+    let [upper, work, merged] = ["upper", "work", "merged"].map(|d| base.join(d));
+    for dir in [&upper, &work, &merged] {
+        std::fs::create_dir(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
+
+    let overlay_options = format!(
+        "lowerdir={},upperdir={},workdir={},userxattr",
+        lower.display(),
+        upper.display(),
+        work.display()
+    );
+    mount(
+        Some("overlay"),
+        &merged,
+        Some("overlay"),
+        MsFlags::empty(),
+        Some(overlay_options.as_str()),
+    )
+    .context("mount overlay")?;
+
+    Ok(merged)
 }

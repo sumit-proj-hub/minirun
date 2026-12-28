@@ -60,6 +60,7 @@ fn real_main(cli: Cli) -> anyhow::Result<i32> {
                     cpu_max: Some((50_000, 100_000)),
                 },
                 keep_caps: caps::DEFAULT_CAPS,
+                overlay_size: Some(128 * 1024 * 1024),
             })
         }
     }

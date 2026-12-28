@@ -43,6 +43,7 @@ pub fn install() -> anyhow::Result<()> {
         (libc::SYS_finit_module, vec![]),
         (libc::SYS_delete_module, vec![]),
         (libc::SYS_kexec_load, vec![]),
+        (libc::SYS_kexec_file_load, vec![]),
         (libc::SYS_reboot, vec![]),
     ]);
 

@@ -6,7 +6,10 @@ use nix::{
     unistd::{chdir, execve, pivot_root, sethostname},
 };
 
-use crate::{config::Config, rootfs::bind_onto_itself};
+use crate::{
+    config::Config,
+    rootfs::{bind_onto_itself, mount_overlay},
+};
 use crate::{constants::OLD_ROOT, rootfs::write_resolv_conf};
 use crate::{rootfs::setup_container_fs, security::restrict};
 
@@ -22,10 +25,15 @@ pub fn entry_point(config: &Config) -> anyhow::Result<()> {
     )
     .context("making root rprivate")?;
 
-    bind_onto_itself(&config.rootfs).context("mount rootfs")?;
-
     let resolv = std::fs::read("/etc/resolv.conf").context("read host resolv.conf")?;
-    chdir(&config.rootfs).context("chdir rootfs")?;
+
+    if let Some(size) = config.overlay_size {
+        let root = mount_overlay(&config.rootfs, size).context("mount overlay")?;
+        chdir(&root).context("chdir overlay root")?;
+    } else {
+        bind_onto_itself(&config.rootfs).context("mount rootfs")?;
+        chdir(&config.rootfs).context("chdir rootfs")?;
+    }
 
     std::fs::create_dir_all(OLD_ROOT).context("creating old_root")?;
     pivot_root(".", OLD_ROOT).context("pivot_root")?;

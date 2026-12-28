@@ -7,6 +7,7 @@ pub struct Config {
     pub hostname: String,
     pub cgroup: CgroupConfig,
     pub keep_caps: u64,
+    pub overlay_size: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
