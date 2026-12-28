@@ -3,10 +3,98 @@ use std::{os::unix::fs::symlink, path::Path};
 use crate::constants::OLD_ROOT_DEV;
 use anyhow::Context;
 use nix::{
+    NixPath,
+    errno::Errno,
     fcntl::{OFlag, open},
+    libc,
     mount::{MsFlags, mount},
     sys::stat::Mode,
 };
+
+const MASKED_MOUNTS: &[&str] = &[
+    "/proc/acpi",
+    "/proc/asound",
+    "/proc/interrupts",
+    "/proc/kcore",
+    "/proc/keys",
+    "/proc/latency_stats",
+    "/proc/sched_debug",
+    "/proc/scsi",
+    "/proc/timer_list",
+    "/proc/timer_stats",
+];
+
+const READONLY_MOUNTS: &[&str] = &[
+    "/proc/bus",
+    "/proc/fs",
+    "/proc/irq",
+    "/proc/sys",
+    "/proc/sysrq-trigger",
+];
+
+fn mask_path(path: &str) -> anyhow::Result<()> {
+    let target = Path::new(path);
+
+    if !target.exists() {
+        return Ok(());
+    }
+
+    if target.is_dir() {
+        mount(
+            Some("tmpfs"),
+            target,
+            Some("tmpfs"),
+            MsFlags::MS_RDONLY,
+            None::<&str>,
+        )?;
+    } else {
+        mount(
+            Some("/dev/null"),
+            target,
+            None::<&str>,
+            MsFlags::MS_BIND,
+            None::<&str>,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn set_readonly(path: &str) -> anyhow::Result<()> {
+    let attr = libc::mount_attr {
+        attr_set: libc::MOUNT_ATTR_RDONLY,
+        attr_clr: 0,
+        propagation: 0,
+        userns_fd: 0,
+    };
+    let ret = path.with_nix_path(|p| unsafe {
+        libc::syscall(
+            libc::SYS_mount_setattr,
+            libc::AT_FDCWD,
+            p.as_ptr(),
+            libc::AT_RECURSIVE,
+            &attr,
+            size_of::<libc::mount_attr>(),
+        )
+    })?;
+    Errno::result(ret).context("mount_attr")?;
+    Ok(())
+}
+
+fn readonly_path(path: &str) -> anyhow::Result<()> {
+    if !Path::new(path).exists() {
+        return Ok(());
+    }
+
+    mount(
+        Some(path),
+        path,
+        None::<&str>,
+        MsFlags::MS_BIND | MsFlags::MS_REC,
+        None::<&str>,
+    )?;
+    set_readonly(path)
+}
 
 fn bind_device(name: &str) -> anyhow::Result<()> {
     let target = Path::new("/dev").join(name);
@@ -122,6 +210,13 @@ pub fn setup_container_fs() -> anyhow::Result<()> {
         .try_for_each(|s| bind_device(s).with_context(|| format!("binding /dev/{s}")))?;
 
     setup_dev_extras().context("setting up /dev extras")?;
+
+    for p in MASKED_MOUNTS {
+        mask_path(p).with_context(|| format!("mask {p}"))?;
+    }
+    for p in READONLY_MOUNTS {
+        readonly_path(p).with_context(|| format!("make {p} readonly"))?;
+    }
 
     Ok(())
 }
