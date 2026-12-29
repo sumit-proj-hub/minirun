@@ -25,7 +25,10 @@ pub fn entry_point(config: &Config) -> anyhow::Result<()> {
     )
     .context("making root rprivate")?;
 
-    let resolv = std::fs::read("/etc/resolv.conf").context("read host resolv.conf")?;
+    // Prefer systemd-resolved's upstream resolv.conf over /etc/resolv.conf's unreachable 127.0.0.53 stub.
+    let resolv = std::fs::read("/run/systemd/resolve/resolv.conf")
+        .or_else(|_| std::fs::read("/etc/resolv.conf"))
+        .context("read host resolv.conf")?;
 
     if let Some(size) = config.overlay_size {
         let root = mount_overlay(&config.rootfs, size).context("mount overlay")?;

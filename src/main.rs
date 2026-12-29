@@ -5,6 +5,7 @@ mod config;
 mod constants;
 mod container;
 mod map_id;
+mod network;
 mod rootfs;
 mod security;
 

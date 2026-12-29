@@ -10,7 +10,7 @@ use nix::{
     unistd::{getgid, getuid},
 };
 
-use crate::{cgroup::Cgroup, child, map_id::IdMap};
+use crate::{cgroup::Cgroup, child, map_id::IdMap, network::start_pasta};
 use crate::{
     config::Config,
     map_id::{write_gid_map, write_uid_map},
@@ -22,6 +22,7 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
     let flags = CloneFlags::CLONE_NEWPID
         | CloneFlags::CLONE_NEWUSER
         | CloneFlags::CLONE_NEWNS
+        | CloneFlags::CLONE_NEWNET
         | CloneFlags::CLONE_NEWUTS
         | CloneFlags::CLONE_NEWIPC;
 
@@ -76,12 +77,14 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
         count: 1,
     }];
 
-    if let Err(e) =
-        write_uid_map(child_pid, &uid_maps).and_then(|()| write_gid_map(child_pid, &gid_maps))
+    if let Err(e) = write_uid_map(child_pid, &uid_maps)
+        .and_then(|()| write_gid_map(child_pid, &gid_maps))
+        .context("mapping IDs")
+        .and_then(|()| start_pasta(child_pid).context("network setup"))
     {
         drop(writer);
         let _ = waitpid(child_pid, None);
-        return Err(e.context("mapping IDs"));
+        return Err(e);
     }
 
     if let Some(mut w) = writer {
