@@ -1,9 +1,9 @@
 use std::{
-    os::unix::fs::symlink,
+    os::{fd::OwnedFd, unix::fs::symlink},
     path::{Path, PathBuf},
 };
 
-use crate::constants::OLD_ROOT_DEV;
+use crate::{constants::OLD_ROOT_DEV, terminal::setup_pty_pair};
 use anyhow::Context;
 use nix::{
     NixPath,
@@ -174,7 +174,7 @@ pub fn bind_onto_itself(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub fn setup_container_fs() -> anyhow::Result<()> {
+pub fn setup_container_fs(child_sock: &OwnedFd) -> anyhow::Result<()> {
     std::fs::create_dir_all("/proc").context("create /proc")?;
     mount(
         Some("proc"),
@@ -210,6 +210,8 @@ pub fn setup_container_fs() -> anyhow::Result<()> {
         .try_for_each(|s| bind_device(s).with_context(|| format!("binding /dev/{s}")))?;
 
     setup_dev_extras().context("setting up /dev extras")?;
+
+    setup_pty_pair(child_sock).context("setup_pty_pair")?;
 
     for p in MASKED_MOUNTS {
         mask_path(p).with_context(|| format!("mask {p}"))?;

@@ -4,13 +4,20 @@ use anyhow::Context;
 use nix::{
     sched::{CloneFlags, clone, unshare},
     sys::{
-        signal::Signal,
+        signal::{Signal, kill},
+        socket::{AddressFamily, SockFlag, SockType, socketpair},
         wait::{WaitStatus, waitpid},
     },
     unistd::{getgid, getuid},
 };
 
-use crate::{cgroup::Cgroup, child, map_id::IdMap, network::start_pasta};
+use crate::{
+    cgroup::Cgroup,
+    child,
+    map_id::IdMap,
+    network::start_pasta,
+    terminal::{loop_mirror_pty_master, receive_pty_master},
+};
 use crate::{
     config::Config,
     map_id::{write_gid_map, write_uid_map},
@@ -28,11 +35,21 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
 
     let (mut reader, writer) = std::io::pipe().context("create sync pipe")?;
     let mut writer = Some(writer);
+    let (parent_sock, child_sock) = socketpair(
+        AddressFamily::Unix,
+        SockType::Stream,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .context("failed to create socketpair")?;
+    let mut parent_sock = Some(parent_sock);
 
     let cgroup = Cgroup::create(&config.cgroup).context("create cgroup")?;
 
     let clone_clb = Box::new(|| {
+        drop(parent_sock.take());
         drop(writer.take());
+
         if let Err(e) = nix::sys::prctl::set_pdeathsig(Signal::SIGKILL) {
             eprintln!("minirun: set pdeathsig: {e}");
             return 125;
@@ -53,7 +70,7 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
             return 125;
         }
 
-        match child::entry_point(&config) {
+        match child::entry_point(&config, &child_sock) {
             Err(e) => {
                 eprintln!("error occurred in child process: {e:?}");
                 125
@@ -89,6 +106,21 @@ pub fn run(config: Config) -> anyhow::Result<i32> {
 
     if let Some(mut w) = writer {
         w.write_all(&[1]).context("signal child")?;
+    }
+
+    drop(child_sock);
+    match receive_pty_master(&parent_sock.unwrap()) {
+        Ok(pty_master) => {
+            if let Err(e) = loop_mirror_pty_master(pty_master) {
+                let _ = kill(child_pid, Signal::SIGKILL);
+                let _ = waitpid(child_pid, None);
+                return Err(e).context("loop_mirror_pty_master");
+            }
+        }
+        Err(e) => {
+            let _ = waitpid(child_pid, None);
+            return Err(e).context("receive_pty_master");
+        }
     }
 
     let code = match waitpid(child_pid, None).context("waitpid")? {

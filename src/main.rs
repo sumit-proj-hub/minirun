@@ -8,6 +8,7 @@ mod map_id;
 mod network;
 mod rootfs;
 mod security;
+mod terminal;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};

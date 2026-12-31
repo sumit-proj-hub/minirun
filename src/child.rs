@@ -1,4 +1,4 @@
-use std::ffi::CString;
+use std::{ffi::CString, os::fd::OwnedFd};
 
 use anyhow::Context;
 use nix::{
@@ -13,7 +13,7 @@ use crate::{
 use crate::{constants::OLD_ROOT, rootfs::write_resolv_conf};
 use crate::{rootfs::setup_container_fs, security::restrict};
 
-pub fn entry_point(config: &Config) -> anyhow::Result<()> {
+pub fn entry_point(config: &Config, child_sock: &OwnedFd) -> anyhow::Result<()> {
     sethostname(&config.hostname).context("sethostname")?;
 
     mount(
@@ -42,7 +42,7 @@ pub fn entry_point(config: &Config) -> anyhow::Result<()> {
     pivot_root(".", OLD_ROOT).context("pivot_root")?;
     chdir("/").context("chdir /")?;
 
-    setup_container_fs().context("setting up container fs")?;
+    setup_container_fs(child_sock).context("setting up container fs")?;
     umount2(OLD_ROOT, MntFlags::MNT_DETACH).context("detaching old_root")?;
     std::fs::remove_dir(OLD_ROOT).context("removing old_root")?;
 
