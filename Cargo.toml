@@ -6,5 +6,5 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
-nix = { version = "0.32.0", features = ["sched", "mount", "hostname", "process", "signal", "fs", "user", "socket", "term"] }
+nix = { version = "0.32.0", features = ["sched", "mount", "hostname", "process", "signal", "fs", "user", "socket", "term", "poll"] }
 seccompiler = "0.5.0"
